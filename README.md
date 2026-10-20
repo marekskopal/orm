@@ -407,6 +407,7 @@ $users = $queryProvider->select(User::class)
         ['type', 'IN', [UserTypeEnum::Admin, UserTypeEnum::User]],
         ['address.city', 'LIKE', 'Br%'],
         ['middleName', '=', null], // rendered as IS NULL
+        ['deletedAt', '!=', null], // rendered as IS NOT NULL (also '<>')
     ])
     ->fetchAll();
 ```
