@@ -606,7 +606,7 @@ class RelationResolver
         $rows = [];
         foreach (array_chunk($ownerIds, self::BatchSize) as $chunk) {
             $select = $this->select($targetSchema->entityClass);
-            if ($joinTable !== null && $joinOnColumn !== null) {
+            if ($joinTable !== null) {
                 $select->join($targetPrimaryColumn, $joinTable, self::JoinAlias, $joinOnColumn);
             }
 
