@@ -98,6 +98,34 @@ final class WhereBuilderTest extends TestCase
         );
     }
 
+    /** @param array<mixed> $value */
+    #[TestWith([['id', '>', 0]])]
+    #[TestWith([['id', '!=', null]])]
+    #[TestWith([['John', 'Jane']])]
+    #[TestWith([['operator' => '!=']])]
+    #[TestWith([[]])]
+    public function testArrayValueForColumnNameIsRejected(array $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Condition for column "first_name" must not be an array');
+        // @phpstan-ignore argument.type
+        $this->whereBuilder->where(['id' => 1, 'first_name' => $value]);
+    }
+
+    public function testArrayValueForColumnNameIsRejectedInOrWhere(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->whereBuilder->orWhere(['first_name' => ['id', '>', 0]]);
+    }
+
+    public function testListOfTriplesIsAccepted(): void
+    {
+        $this->whereBuilder->where([['id', '>', 0], ['first_name', 'IN', ['John', 'Jane']]]);
+
+        self::assertSame('`u`.`id`>? AND `u`.`first_name` IN (?,?)', $this->whereBuilder->build());
+        self::assertSame([0, 'John', 'Jane'], $this->whereBuilder->getParams());
+    }
+
     public function testBuildOr(): void
     {
         $whereBuilder = $this->whereBuilder;

@@ -412,6 +412,8 @@ $users = $queryProvider->select(User::class)
     ->fetchAll();
 ```
 
+To match a list of values, use the `IN` triple. An array as the value of a `['column' => value]` pair throws `InvalidArgumentException`.
+
 You can pass another instance of `Select` object to where method to create subquery.
 
 ```php
