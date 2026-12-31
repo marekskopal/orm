@@ -12,7 +12,8 @@ use Ramsey\Uuid\UuidInterface;
 
 /**
  * @phpstan-type WhereValues scalar|DateTimeInterface|UuidInterface|BackedEnum|Select<covariant object>|array<scalar|DateTimeInterface|UuidInterface|BackedEnum>|null
- * @phpstan-type WhereList array<string,WhereValues>
+ * @phpstan-type WhereListValue scalar|DateTimeInterface|UuidInterface|BackedEnum|Select<covariant object>|null
+ * @phpstan-type WhereList array<string,WhereListValue>
  * @phpstan-type WhereParams array{0: string|RawExpression, 1: string, 2: WhereValues}
  * @phpstan-type WhereListParams list<WhereParams>
  * @phpstan-type WhereBuilderCallable callable(WhereBuilder $builder): mixed
@@ -85,8 +86,15 @@ class WhereBuilder
         /** @phpstan-var WhereList|WhereListParams $params */
         foreach ($params as $column => $param) {
             if (is_array($param)) {
-                /** @phpstan-var WhereParams $param */
+                // An array under a column name must not be read as a [column, operator, value] triple:
+                // it would replace the condition on the named column.
+                if (is_string($column)) {
+                    throw new \InvalidArgumentException(
+                        sprintf('Condition for column "%s" must not be an array; use ["%s", "IN", $values].', $column, $column),
+                    );
+                }
 
+                /** @phpstan-var WhereParams $param */
                 $this->where[] = $param;
                 continue;
             }
