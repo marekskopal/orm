@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace MarekSkopal\ORM\Tests\Schema\Provider;
 
 use InvalidArgumentException;
+use MarekSkopal\ORM\Enum\Type;
+use MarekSkopal\ORM\Repository\Repository;
 use MarekSkopal\ORM\Schema\ColumnSchema;
 use MarekSkopal\ORM\Schema\EntitySchema;
+use MarekSkopal\ORM\Schema\Enum\PropertyTypeEnum;
 use MarekSkopal\ORM\Schema\Provider\SchemaProvider;
 use MarekSkopal\ORM\Schema\Schema;
 use MarekSkopal\ORM\Tests\Fixtures\Entity\UserFixture;
@@ -50,5 +53,30 @@ final class SchemaProviderTest extends TestCase
         self::assertInstanceOf(ColumnSchema::class, $primaryColumn);
         self::assertTrue($primaryColumn->isPrimary);
         self::assertSame('id', $primaryColumn->propertyName);
+    }
+
+    public function testClearPrimaryKeyKeepsAReadonlyKey(): void
+    {
+        $entity = new class (5) {
+            public function __construct(public readonly int $id)
+            {
+            }
+        };
+        $columnSchema = new ColumnSchema(
+            propertyName: 'id',
+            propertyType: PropertyTypeEnum::Int,
+            columnName: 'id',
+            columnType: Type::Int,
+            isPrimary: true,
+            isAutoIncrement: true,
+        );
+        $schemaProvider = new SchemaProvider(new Schema([
+            $entity::class => new EntitySchema($entity::class, Repository::class, 'items', 'i', ['id' => $columnSchema]),
+        ]));
+
+        // A readonly property cannot be unset; trying to would hide the error that caused the rollback.
+        $schemaProvider->clearPrimaryKey($entity);
+
+        self::assertSame(5, $schemaProvider->getPrimaryKey($entity));
     }
 }

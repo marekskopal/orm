@@ -34,7 +34,7 @@ readonly class ORM
         $this->identityMap = new IdentityMap();
         $this->relationResolver = new RelationResolver($this->database, $this->schemaProvider, $this->identityMap);
         $this->queryProvider = new QueryProvider($this->database, $this->relationResolver, $this->schemaProvider);
-        $this->transactionProvider = new TransactionProvider($this->database);
+        $this->transactionProvider = new TransactionProvider($this->database, $this->identityMap);
         $this->unitOfWork = new UnitOfWork(
             $this->database,
             $this->schemaProvider,

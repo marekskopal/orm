@@ -12,6 +12,7 @@ use MarekSkopal\ORM\Schema\ColumnSchema;
 use MarekSkopal\ORM\Schema\Compiler\SchemaCompiler;
 use MarekSkopal\ORM\Schema\EntitySchema;
 use MarekSkopal\ORM\Schema\Schema;
+use ReflectionProperty;
 
 class SchemaProvider
 {
@@ -156,10 +157,17 @@ class SchemaProvider
         $writer($entity, $value);
     }
 
-    /** Unsets the primary key property, e.g. to undo an id assigned by an insert that was rolled back. */
+    /**
+     * Unsets the primary key property, e.g. to undo an id assigned by an insert that was rolled back.
+     * A readonly property cannot be unset and keeps its value.
+     */
     public function clearPrimaryKey(object $entity): void
     {
         $entityClass = $entity::class;
+        if (new ReflectionProperty($entityClass, $this->getPrimaryColumnSchema($entityClass)->propertyName)->isReadOnly()) {
+            return;
+        }
+
         $clearer = $this->primaryKeyClearers[$entityClass] ??= $this->bindToEntity(
             $entityClass,
             static fn(string $property): Closure => static function (object $entity) use ($property): void {

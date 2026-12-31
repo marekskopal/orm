@@ -582,6 +582,8 @@ try {
 }
 ```
 
+A rollback also undoes what the transaction's writes did in memory: ids assigned to inserted entities, identity map entries and the snapshots used to detect changes. The entities keep their property values, so persisting them again writes the rolled-back changes. This does not cover a transaction ended directly on the PDO connection, entities detached by clearing the identity map during the transaction, or `readonly` auto-increment ids, which cannot be unset.
+
 Nesting transactions is not supported — calling `transaction()` inside an active transaction throws a `TransactionException`.
 
 ## Schema caching
