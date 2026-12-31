@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.5] - 2026-12-31
+
+This release fixes two ways in which untrusted input could change a query's conditions. Upgrade if you pass request data to `where()`, `findOne()` or `findAll()` without checking that it is not an array.
+
+### Security
+- An array as the value of a `['column' => value]` where condition was read as a `[column, operator, value]` triple and replaced the condition on the named column. It now throws `InvalidArgumentException`; use the `IN` triple to match a list of values ([#38](https://github.com/marekskopal/orm/pull/38)).
+- An array value for an operator other than `IN` and `NOT IN` bound every element to one placeholder, which shifted the parameters of the conditions after it. It now throws `InvalidArgumentException`, as do nested arrays and `Select` objects inside an `IN` list ([#39](https://github.com/marekskopal/orm/pull/39)).
+
+### Changed
+- `IdentityMap::clear()` also drops the work scheduled on the unit of work. Call `flush()` first if you scheduled work that should be written ([#40](https://github.com/marekskopal/orm/pull/40)).
+- After a rollback, the auto-increment id of an entity inserted in the transaction is unset, as it already was after a failed flush ([#41](https://github.com/marekskopal/orm/pull/41)).
+
+### Fixed
+- In long-running applications, work left by a failed flush survived `IdentityMap::clear()`, so the next request failed on it or wrote it ([#40](https://github.com/marekskopal/orm/pull/40)).
+- After `TransactionProvider` rolled back a transaction, its entities still looked written: persisting an updated entity again wrote nothing, and persisting an inserted one updated a row that does not exist. Assigned ids, identity map entries and snapshots are now restored ([#41](https://github.com/marekskopal/orm/pull/41)).
+- `TransactionProvider::transaction()` hid the original exception behind "There is no active transaction" when the transaction had already ended ([#41](https://github.com/marekskopal/orm/pull/41)).
+
 ## [2.0.4] - 2026-12-07
 
 ### Changed
@@ -210,6 +227,7 @@ Initial release.
 - Extension mapper support for custom property mapping.
 - MySQL and SQLite database drivers.
 
+[2.0.5]: https://github.com/marekskopal/orm/compare/v2.0.4...v2.0.5
 [2.0.4]: https://github.com/marekskopal/orm/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/marekskopal/orm/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/marekskopal/orm/compare/v2.0.1...v2.0.2
