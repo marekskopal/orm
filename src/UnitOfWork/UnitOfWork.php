@@ -59,6 +59,9 @@ class UnitOfWork
         private readonly QueryProvider $queryProvider,
         private readonly RelationResolver $relationResolver,
     ) {
+        // Scheduled work belongs to the entities the map holds: in a long-running application, work
+        // left by a failed flush must not be written by the next request.
+        $identityMap->onClear($this->clear(...));
     }
 
     /** Schedules an entity to be inserted or updated, together with its cascade-persist relations. */

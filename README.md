@@ -618,6 +618,8 @@ If you are using ORM in long-running PHP applications like FrankenPHP, Roadrunne
 $orm->getIdentityMap()->clear();
 ```
 
+Clearing the map also drops the work scheduled on the unit of work, including work left by a failed flush, so one request never writes the entities of another. Call `flush()` first if you scheduled work that should be written.
+
 ## Security considerations
 
 All **values** in queries are bound through prepared-statement placeholders. Column names are restricted to `[A-Za-z0-9_]+` and quoted, and where-condition operators are validated against an allowlist (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`), so user input can safely be passed as values, column names, or operators — invalid input throws `InvalidArgumentException` instead of reaching the database.
