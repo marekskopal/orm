@@ -98,7 +98,8 @@ class UnitOfWork
      * If a statement fails, the transaction is rolled back, the in-memory effects of the flush are
      * undone (ids assigned to inserted entities, identity-map registrations, snapshots) and the work
      * stays scheduled, so flush() can be retried. Inside a transaction the caller opened, nothing is
-     * rolled back or undone: the caller decides what happens to the statements already run.
+     * rolled back or undone: the caller decides what happens to the statements already run. If the
+     * transaction was opened by the TransactionProvider, its rollback undoes the in-memory effects.
      */
     public function flush(): void
     {
@@ -112,6 +113,11 @@ class UnitOfWork
         // Work that is a single statement at most is atomic without a transaction.
         $pdo = $this->database->getPdo();
         $callerTransaction = $pdo->inTransaction();
+        if (!$callerTransaction) {
+            // A log still open here belongs to a transaction that was ended directly on the PDO connection.
+            $this->identityMap->discardUndoLog();
+        }
+
         $ownTransaction = !$callerTransaction && $this->mayWriteSeveralStatements($toWrite, $toDelete);
         if ($ownTransaction) {
             $pdo->beginTransaction();
@@ -129,7 +135,9 @@ class UnitOfWork
                 $this->rollBack($pdo);
             }
 
-            if (!$callerTransaction) {
+            if ($callerTransaction) {
+                $this->identityMap->recordUndo($this->undo);
+            } else {
                 foreach (array_reverse($this->undo) as $undo) {
                     $undo();
                 }
@@ -138,6 +146,10 @@ class UnitOfWork
             $this->undo = [];
 
             throw $e;
+        }
+
+        if ($callerTransaction) {
+            $this->identityMap->recordUndo($this->undo);
         }
 
         $this->undo = [];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarekSkopal\ORM\Tests\UnitOfWork;
 
+use Closure;
 use MarekSkopal\ORM\Attribute\Column;
 use MarekSkopal\ORM\Attribute\ColumnEnum;
 use MarekSkopal\ORM\Attribute\Entity;
@@ -608,6 +609,184 @@ final class UnitOfWorkTest extends TestCase
         $pdo->rollBack();
 
         self::assertSame(2, (int) $this->query($orm, 'SELECT COUNT(*) FROM users')->fetchColumn());
+    }
+
+    public function testRollbackRestoresChangeDetection(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $repository = $orm->getRepository(UserFixture::class);
+        $user = $repository->findOne(['id' => 1]);
+        self::assertInstanceOf(UserFixture::class, $user);
+
+        $this->rollBack($orm, static function () use ($repository, $user): void {
+            $user->firstName = 'First';
+            $repository->persist($user);
+            $user->firstName = 'Second';
+            $repository->persist($user);
+        });
+
+        self::assertSame('Second', $user->firstName);
+        self::assertSame('John', $this->query($orm, 'SELECT first_name FROM users WHERE id = 1')->fetchColumn());
+
+        $repository->persist($user);
+        self::assertSame('Second', $this->query($orm, 'SELECT first_name FROM users WHERE id = 1')->fetchColumn());
+    }
+
+    public function testRollbackForgetsInsertedEntities(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $repository = $orm->getRepository(UserFixture::class);
+        $user = UserFixture::create(firstName: 'Alice');
+
+        $this->rollBack($orm, static function () use ($repository, $user): void {
+            $repository->persist($user);
+            // An update of the new entity in the same transaction is undone too.
+            $user->lastName = 'Changed';
+            $repository->persist($user);
+        });
+
+        self::assertFalse(isset($user->id));
+        self::assertFalse($orm->getUnitOfWork()->isManaged($user));
+        self::assertNull($repository->findOne(['firstName' => 'Alice']));
+
+        // Persisting again inserts instead of updating a row that does not exist.
+        $repository->persist($user);
+        self::assertSame('Changed', $this->query($orm, "SELECT last_name FROM users WHERE first_name = 'Alice'")->fetchColumn());
+    }
+
+    public function testRollbackRestoresDeletedEntities(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $repository = $orm->getRepository(UserFixture::class);
+        $user = $repository->findOne(['id' => 1]);
+        self::assertInstanceOf(UserFixture::class, $user);
+
+        $this->rollBack($orm, static fn() => $repository->delete($user));
+
+        self::assertTrue($orm->getUnitOfWork()->isManaged($user));
+        self::assertSame($user, $repository->findOne(['id' => 1]));
+    }
+
+    public function testManualRollbackUndoesAFlushThatFailed(): void
+    {
+        $orm = $this->createOrm('database_cascade.sql');
+        $author = new AuthorFixture('Ann', new Collection());
+        $transactionProvider = $orm->getTransactionProvider();
+        $transactionProvider->beginTransaction();
+
+        try {
+            // The author is inserted; the users table does not exist.
+            $orm->getUnitOfWork()->persist($author)->persist(UserFixture::create())->flush();
+            self::fail('flush() did not fail');
+        } catch (QueryException) {
+            // The caller decides: the author is still inserted until the rollback.
+            self::assertTrue($orm->getUnitOfWork()->isManaged($author));
+        }
+
+        $transactionProvider->rollback();
+
+        self::assertFalse(isset($author->id));
+        self::assertFalse($orm->getUnitOfWork()->isManaged($author));
+    }
+
+    public function testCommitKeepsEntitiesManaged(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $repository = $orm->getRepository(UserFixture::class);
+        $user = UserFixture::create(firstName: 'Alice');
+        $orm->getTransactionProvider()->transaction(static fn() => $repository->persist($user));
+
+        // A later rollback does not reach back into the committed transaction.
+        $this->rollBack($orm, static function (): void {
+        });
+
+        self::assertSame(3, $user->id);
+        self::assertSame($user, $repository->findOne(['id' => 3]));
+    }
+
+    public function testRollbackAfterClearingTheIdentityMapLeavesNoSnapshot(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $repository = $orm->getRepository(UserFixture::class);
+        $user = $repository->findOne(['id' => 1]);
+        self::assertInstanceOf(UserFixture::class, $user);
+
+        $this->rollBack($orm, static function () use ($orm, $repository, $user): void {
+            $user->firstName = 'Changed';
+            $repository->persist($user);
+            $orm->getIdentityMap()->clear();
+        });
+
+        self::assertFalse($orm->getIdentityMap()->hasSnapshot($user));
+        self::assertNull($orm->getIdentityMap()->get(UserFixture::class, 1));
+    }
+
+    public function testTransactionEndedOnThePdoConnectionLeavesNothingToUndo(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $repository = $orm->getRepository(UserFixture::class);
+        $committed = UserFixture::create(firstName: 'Alice');
+        $orm->getTransactionProvider()->beginTransaction();
+        $repository->persist($committed);
+        $this->pdo($orm)->commit();
+
+        $repository->persist(UserFixture::create(firstName: 'Bob'));
+        $this->pdo($orm)->beginTransaction();
+        $orm->getTransactionProvider()->rollback();
+
+        self::assertSame(3, $committed->id);
+        self::assertTrue($orm->getUnitOfWork()->isManaged($committed));
+    }
+
+    public function testTransactionCommittedByTheCallbackKeepsItsExceptionAndEntities(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $user = UserFixture::create(firstName: 'Alice');
+
+        // Stands in for DDL on MySQL, which commits implicitly.
+        $this->rollBack($orm, function () use ($orm, $user): void {
+            $orm->getRepository(UserFixture::class)->persist($user);
+            $this->pdo($orm)->commit();
+        });
+
+        self::assertSame(3, $user->id);
+        self::assertTrue($orm->getUnitOfWork()->isManaged($user));
+    }
+
+    public function testFailedCommitIsRolledBackInMemoryToo(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $pdo = $this->pdo($orm);
+        $pdo->exec('PRAGMA foreign_keys = ON');
+        $pdo->exec('CREATE TABLE refs (user_id INTEGER REFERENCES users (id) DEFERRABLE INITIALLY DEFERRED)');
+        $user = UserFixture::create(firstName: 'Alice');
+
+        try {
+            $orm->getTransactionProvider()->transaction(static function () use ($orm, $pdo, $user): void {
+                $orm->getRepository(UserFixture::class)->persist($user);
+                $pdo->exec('INSERT INTO refs VALUES (999)');
+            });
+            self::fail('The commit did not fail');
+        } catch (\PDOException $e) {
+            self::assertStringContainsString('FOREIGN KEY', $e->getMessage());
+        }
+
+        self::assertFalse($pdo->inTransaction());
+        self::assertFalse(isset($user->id));
+    }
+
+    /** Runs $callback in a transaction that is rolled back by an exception thrown after it. */
+    private function rollBack(ORM $orm, Closure $callback): void
+    {
+        try {
+            $orm->getTransactionProvider()->transaction(static function () use ($callback): void {
+                $callback();
+
+                throw new \RuntimeException('Rolled back');
+            });
+        } catch (\RuntimeException $e) {
+            self::assertSame('Rolled back', $e->getMessage());
+        }
     }
 
     public function testRefreshDiscardsUnflushedChanges(): void

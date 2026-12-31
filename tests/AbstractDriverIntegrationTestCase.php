@@ -396,9 +396,11 @@ abstract class AbstractDriverIntegrationTestCase extends TestCase
         });
         self::assertCount(4, $repository->findAll());
 
+        $carol = UserFixture::create(firstName: 'Carol');
+
         try {
-            $transactionProvider->transaction(static function () use ($repository): void {
-                $repository->persist(UserFixture::create(firstName: 'Carol'));
+            $transactionProvider->transaction(static function () use ($repository, $carol): void {
+                $repository->persist($carol);
 
                 throw new \RuntimeException('Rolled back');
             });
@@ -408,6 +410,7 @@ abstract class AbstractDriverIntegrationTestCase extends TestCase
         }
 
         self::assertFalse($transactionProvider->inTransaction());
+        self::assertFalse($orm->getUnitOfWork()->isManaged($carol));
         $orm->getIdentityMap()->clear();
         self::assertSame([], $repository->findAll(['firstName' => 'Carol']));
         self::assertCount(4, $repository->findAll());

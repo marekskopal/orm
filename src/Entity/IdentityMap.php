@@ -31,6 +31,9 @@ class IdentityMap
     /** @var list<Closure(): void> */
     private array $clearListeners = [];
 
+    /** @var list<Closure(): void>|null undoes the in-memory effects of the open transaction; null outside of one */
+    private ?array $undoLog = null;
+
     public static function key(mixed $id): int|string
     {
         return match (true) {
@@ -147,10 +150,64 @@ class IdentityMap
         $this->clearListeners[] = $listener;
     }
 
+    /**
+     * Starts collecting what a rollback has to undo in memory.
+     *
+     * @internal used by TransactionProvider
+     */
+    public function startUndoLog(): void
+    {
+        $this->undoLog = [];
+    }
+
+    /**
+     * Adds the effects of a flush to the open transaction; ignored when no undo log was started.
+     *
+     * @internal used by UnitOfWork
+     * @param list<Closure(): void> $undo in the order the effects happened
+     */
+    public function recordUndo(array $undo): void
+    {
+        if ($this->undoLog !== null) {
+            array_push($this->undoLog, ...$undo);
+        }
+    }
+
+    /**
+     * Ends the undo log without running it, e.g. after a commit.
+     *
+     * @internal used by TransactionProvider and UnitOfWork
+     */
+    public function discardUndoLog(): void
+    {
+        $this->undoLog = null;
+    }
+
+    /**
+     * Undoes the recorded effects, latest first, and ends the undo log.
+     *
+     * @internal used by TransactionProvider
+     */
+    public function runUndoLog(): void
+    {
+        $undoLog = $this->undoLog ?? [];
+        $this->undoLog = null;
+
+        foreach (array_reverse($undoLog) as $undo) {
+            $undo();
+        }
+    }
+
     public function clear(): void
     {
         $this->entities = [];
         $this->snapshots = [];
+
+        // The entities are detached now: restoring their snapshots would leave snapshots of
+        // unregistered objects, whose object ids can be reused.
+        if ($this->undoLog !== null) {
+            $this->undoLog = [];
+        }
 
         foreach ($this->clearListeners as $listener) {
             $listener();
