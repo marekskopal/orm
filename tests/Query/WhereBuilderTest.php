@@ -432,6 +432,52 @@ final class WhereBuilderTest extends TestCase
         $this->whereBuilder->build();
     }
 
+    #[TestWith(['='])]
+    #[TestWith(['!='])]
+    #[TestWith(['>'])]
+    #[TestWith(['LIKE'])]
+    #[TestWith(['not like'])]
+    public function testScalarOperatorRejectsArrayValue(string $operator): void
+    {
+        $this->whereBuilder->where(['first_name', $operator, ['John']]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cannot be used with an array value');
+        $this->whereBuilder->build();
+    }
+
+    public function testArrayValuesCannotShiftParametersOfOtherConditions(): void
+    {
+        // Three placeholders and three values in total, but the second value would bind to "id".
+        $this->whereBuilder->where([
+            ['first_name', '=', ['John', 1]],
+            ['id', '=', 2],
+            ['last_name', '!=', []],
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->whereBuilder->build();
+    }
+
+    #[TestWith(['IN'])]
+    #[TestWith(['NOT IN'])]
+    public function testInRejectsNestedArray(string $operator): void
+    {
+        $this->whereBuilder->where(['id', $operator, [1, [2, 3]]]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Values of an IN condition must not be arrays or Select objects');
+        $this->whereBuilder->build();
+    }
+
+    public function testInRejectsSelectAsElement(): void
+    {
+        $this->whereBuilder->where(['id', 'IN', [$this->select]]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->whereBuilder->build();
+    }
+
     public function testGetParamsBackedEnum(): void
     {
         $this->whereBuilder->where(['type' => UserTypeEnum::Admin])->where(['type', 'IN', [UserTypeEnum::User]]);
