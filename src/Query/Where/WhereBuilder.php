@@ -170,6 +170,8 @@ class WhereBuilder
                         continue;
                     }
 
+                    $this->checkInValues($condition[2]);
+
                     $query[] = $column . ' ' . $operator . ' (' . implode(
                         ',',
                         array_map(fn($value): string => '?', $condition[2]),
@@ -191,6 +193,14 @@ class WhereBuilder
                 continue;
             }
 
+            // One placeholder takes exactly one value: the elements of an array would shift the
+            // parameters of the conditions after it.
+            if (is_array($condition[2])) {
+                throw new \InvalidArgumentException(
+                    sprintf('Operator "%s" cannot be used with an array value; use "IN" or "NOT IN".', $operator),
+                );
+            }
+
             if ($operator === 'LIKE' || $operator === 'NOT LIKE') {
                 $query[] = $column . ' ' . $operator . ' ?';
                 continue;
@@ -200,6 +210,21 @@ class WhereBuilder
         }
 
         return implode(' AND ', $query);
+    }
+
+    /**
+     * Each element binds to one placeholder, so nested arrays and subqueries, which bind any number
+     * of parameters, are rejected.
+     *
+     * @param array<mixed> $values
+     */
+    private function checkInValues(array $values): void
+    {
+        foreach ($values as $value) {
+            if (is_array($value) || $value instanceof Select) {
+                throw new \InvalidArgumentException('Values of an IN condition must not be arrays or Select objects');
+            }
+        }
     }
 
     private function normalizeOperator(string $operator): string
