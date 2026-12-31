@@ -532,6 +532,41 @@ final class UnitOfWorkTest extends TestCase
         self::assertSame(['UPDATE "users" SET "first_name"=? WHERE "id"=?'], CountingStatement::$queries);
     }
 
+    public function testClearingTheIdentityMapDropsTheWorkOfAFailedFlush(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+
+        try {
+            $orm->getRepository(AuthorFixture::class)->persist(new AuthorFixture('No table', new Collection()));
+            self::fail('persist() did not fail');
+        } catch (QueryException) {
+            // Expected: the authors table does not exist.
+        }
+
+        // The next request of a long-running application starts with a cleared identity map.
+        $orm->getIdentityMap()->clear();
+        CountingStatement::reset();
+        $orm->getRepository(UserFixture::class)->persist(UserFixture::create(firstName: 'Next'));
+
+        self::assertCount(1, CountingStatement::$queries);
+        self::assertSame(3, (int) $this->query($orm, 'SELECT COUNT(*) FROM users')->fetchColumn());
+    }
+
+    public function testClearingTheIdentityMapDropsScheduledWork(): void
+    {
+        $orm = $this->createOrm('database_users.sql');
+        $user = $orm->getRepository(UserFixture::class)->findOne(['id' => 1]);
+        self::assertInstanceOf(UserFixture::class, $user);
+        $unitOfWork = $orm->getUnitOfWork();
+        $unitOfWork->persist(UserFixture::create())->remove($user);
+
+        $orm->getIdentityMap()->clear();
+        CountingStatement::reset();
+        $unitOfWork->flush();
+
+        self::assertSame([], CountingStatement::$queries);
+    }
+
     public function testRefreshOfDetachedEntityKeepsNoSnapshot(): void
     {
         $orm = $this->createOrm('database_users.sql');
