@@ -25,7 +25,7 @@ To keep the 2.0 result, move that `where()` before the `orWhere()`.
 - `SchemaBuilder::dump()` creates its directory with at most `0755` and the schema file with at most `0644`, whatever the umask ([#49](https://github.com/marekskopal/orm/pull/49)).
 
 ### Changed
-- **Breaking:** `where()` after `orWhere()` applies to all previous conditions, not only to the last `OR` branch ([#45](https://github.com/marekskopal/orm/pull/45)).
+- **Breaking:** `where()` after `orWhere()` applies to all previous conditions, not only to those before the first `orWhere()` ([#45](https://github.com/marekskopal/orm/pull/45)).
 - **Breaking:** Column names that are not mapped on the entity throw `InvalidArgumentException` in `where()`, `orWhere()`, `orderBy()`, `columns()` and `groupBy()`. Use `new RawExpression('legacy_code')` for a column that exists only in the database ([#44](https://github.com/marekskopal/orm/pull/44)).
 - **Breaking:** Nested conditions must be closures or invokable objects. Replace `[$this, 'method']` with `$this->method(...)` ([#50](https://github.com/marekskopal/orm/pull/50)).
 - **Breaking:** `Update::values()` throws `InvalidArgumentException` for the primary key and for columns that are not mapped or not updatable ([#47](https://github.com/marekskopal/orm/pull/47)).
