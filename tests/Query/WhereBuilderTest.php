@@ -146,6 +146,29 @@ final class WhereBuilderTest extends TestCase
         );
     }
 
+    /** @param Closure(WhereBuilder): mixed $nested */
+    #[DataProvider('emptyNestedConditionProvider')]
+    public function testEmptyNestedConditionIsIgnored(Closure $nested): void
+    {
+        $this->whereBuilder->where($nested);
+        self::assertSame('', $this->whereBuilder->build());
+
+        $this->whereBuilder->where(['id' => 1])->where($nested)->orWhere($nested);
+        self::assertSame('`u`.`id`=?', $this->whereBuilder->build());
+        self::assertSame([1], $this->whereBuilder->getParams());
+    }
+
+    /** @return iterable<string, array{Closure(WhereBuilder): mixed}> */
+    public static function emptyNestedConditionProvider(): iterable
+    {
+        yield 'no condition' => [static fn(WhereBuilder $where): null => null];
+        yield 'empty where' => [static fn(WhereBuilder $where): WhereBuilder => $where->where([])];
+        yield 'empty orWhere' => [static fn(WhereBuilder $where): WhereBuilder => $where->orWhere([])];
+        yield 'empty nested where' => [
+            static fn(WhereBuilder $where): WhereBuilder => $where->where(static fn(WhereBuilder $inner): null => null),
+        ];
+    }
+
     public function testBuildOrOr(): void
     {
         $whereBuilder = $this->whereBuilder;
@@ -202,29 +225,6 @@ final class WhereBuilderTest extends TestCase
             '`u`.`id`=?',
             $whereBuilder->build(),
         );
-    }
-
-    /** @param Closure(WhereBuilder): mixed $nested */
-    #[DataProvider('emptyNestedConditionProvider')]
-    public function testEmptyNestedConditionIsIgnored(Closure $nested): void
-    {
-        $this->whereBuilder->where($nested);
-        self::assertSame('', $this->whereBuilder->build());
-
-        $this->whereBuilder->where(['id' => 1])->where($nested)->orWhere($nested);
-        self::assertSame('`u`.`id`=?', $this->whereBuilder->build());
-        self::assertSame([1], $this->whereBuilder->getParams());
-    }
-
-    /** @return iterable<string, array{Closure(WhereBuilder): mixed}> */
-    public static function emptyNestedConditionProvider(): iterable
-    {
-        yield 'no condition' => [static fn(WhereBuilder $where): null => null];
-        yield 'empty where' => [static fn(WhereBuilder $where): WhereBuilder => $where->where([])];
-        yield 'empty orWhere' => [static fn(WhereBuilder $where): WhereBuilder => $where->orWhere([])];
-        yield 'empty nested where' => [
-            static fn(WhereBuilder $where): WhereBuilder => $where->where(static fn(WhereBuilder $inner): null => null),
-        ];
     }
 
     public function testBuildSub(): void
