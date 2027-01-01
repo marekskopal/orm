@@ -6,17 +6,24 @@ namespace MarekSkopal\ORM\Database;
 
 use MarekSkopal\ORM\Utils\QuoteUtils;
 use PDO;
+use SensitiveParameter;
 
 class PostgresDatabase extends AbstractDatabase
 {
+    private const string ForbiddenDsnPattern = '/[;\s\'\\\\\x00-\x1f]/';
+
     public function __construct(
         private readonly string $host,
-        string $username,
-        string $password,
+        #[SensitiveParameter] string $username,
+        #[SensitiveParameter] string $password,
         private readonly string $database,
         private readonly int $port = 5432,
         int $statementCacheSize = self::DefaultStatementCacheSize,
     ) {
+        // libpq separates parameters by whitespace and treats quotes and backslashes specially.
+        self::checkDsnValue('host', $host, self::ForbiddenDsnPattern);
+        self::checkDsnValue('name', $database, self::ForbiddenDsnPattern);
+
         parent::__construct($username, $password, $statementCacheSize);
     }
 

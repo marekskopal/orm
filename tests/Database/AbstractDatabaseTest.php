@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace MarekSkopal\ORM\Tests\Database;
 
+use InvalidArgumentException;
+use LogicException;
 use MarekSkopal\ORM\Database\AbstractDatabase;
 use MarekSkopal\ORM\Database\MySqlDatabase;
+use MarekSkopal\ORM\Database\PostgresDatabase;
 use MarekSkopal\ORM\Database\SqliteDatabase;
 use MarekSkopal\ORM\Exception\ConstrainException;
 use MarekSkopal\ORM\Exception\ExceptionFactory;
@@ -13,12 +16,14 @@ use MarekSkopal\ORM\Exception\QueryException;
 use MarekSkopal\ORM\Tests\Fixtures\Database\CountingStatement;
 use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AbstractDatabase::class)]
 #[UsesClass(SqliteDatabase::class)]
 #[UsesClass(MySqlDatabase::class)]
+#[UsesClass(PostgresDatabase::class)]
 #[UsesClass(ExceptionFactory::class)]
 #[UsesClass(QueryException::class)]
 #[UsesClass(ConstrainException::class)]
@@ -38,6 +43,49 @@ final class AbstractDatabaseTest extends TestCase
 
         $this->expectException(\PDOException::class);
         $database->connect();
+    }
+
+    public function testDumpsDoNotContainCredentials(): void
+    {
+        $database = new MySqlDatabase('localhost', 'db-user', 'db-secret', 'orm');
+
+        $dump = print_r($database, true);
+        self::assertStringContainsString('connected', $dump);
+        self::assertStringNotContainsString('db-user', $dump);
+        self::assertStringNotContainsString('db-secret', $dump);
+    }
+
+    public function testSerializingThrowsException(): void
+    {
+        $this->expectException(LogicException::class);
+
+        serialize(new MySqlDatabase('localhost', 'db-user', 'db-secret', 'orm'));
+    }
+
+    /** @param class-string<MySqlDatabase|PostgresDatabase> $databaseClass */
+    #[TestWith([MySqlDatabase::class])]
+    #[TestWith([PostgresDatabase::class])]
+    public function testConstructorTracesDoNotContainCredentials(string $databaseClass): void
+    {
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            new $databaseClass('localhost', 'db-user', 'db-secret', 'orm', statementCacheSize: -1);
+            self::fail('A negative cache size was accepted');
+        } catch (InvalidArgumentException $e) {
+            $arguments = [];
+            foreach ($e->getTrace() as $frame) {
+                if (is_a($frame['class'] ?? '', AbstractDatabase::class, true)) {
+                    $arguments = [...$arguments, ...($frame['args'] ?? [])];
+                }
+            }
+
+            self::assertContains('localhost', $arguments);
+            self::assertNotContains('db-user', $arguments);
+            self::assertNotContains('db-secret', $arguments);
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $ignoreArgs);
+        }
     }
 
     public function testSameSqlIsPreparedOnce(): void

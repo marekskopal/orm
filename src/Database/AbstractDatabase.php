@@ -36,6 +36,22 @@ abstract class AbstractDatabase implements DatabaseInterface
         }
     }
 
+    /**
+     * Keeps the credentials out of var_dump(), print_r() and error reports.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return ['connected' => $this->isConnected(), 'statementCacheSize' => $this->statementCacheSize];
+    }
+
+    /** Serialized data would contain the credentials. */
+    public function __serialize(): never
+    {
+        throw new \LogicException('A database connection cannot be serialized.');
+    }
+
     public function getPdo(): PDO
     {
         return $this->pdo ??= new PDO($this->getDsn(), $this->username, $this->password, $this->getOptions());
@@ -100,6 +116,17 @@ abstract class AbstractDatabase implements DatabaseInterface
     }
 
     abstract protected function getDsn(): string;
+
+    /**
+     * A DSN has no portable escaping, so characters that would end a value and start another
+     * parameter (";host=...") are rejected.
+     */
+    protected static function checkDsnValue(string $name, string $value, string $forbiddenPattern = '/[;\x00-\x1f]/'): void
+    {
+        if (preg_match($forbiddenPattern, $value) === 1) {
+            throw new \InvalidArgumentException(sprintf('The database %s contains characters that are not allowed.', $name));
+        }
+    }
 
     /** @return array<int, mixed> */
     protected function getOptions(): array

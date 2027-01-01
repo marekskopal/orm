@@ -5,18 +5,23 @@ declare(strict_types=1);
 namespace MarekSkopal\ORM\Database;
 
 use PDO;
+use SensitiveParameter;
 
 class MySqlDatabase extends AbstractDatabase
 {
     public function __construct(
         private readonly string $host,
-        string $username,
-        string $password,
+        #[SensitiveParameter] string $username,
+        #[SensitiveParameter] string $password,
         private readonly string $database,
         private readonly string $charset = 'utf8mb4',
         private readonly int $port = 3306,
         int $statementCacheSize = self::DefaultStatementCacheSize,
     ) {
+        self::checkDsnValue('host', $host);
+        self::checkDsnValue('name', $database);
+        self::checkDsnValue('charset', $charset);
+
         parent::__construct($username, $password, $statementCacheSize);
     }
 
