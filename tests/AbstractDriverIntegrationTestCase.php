@@ -133,6 +133,9 @@ abstract class AbstractDriverIntegrationTestCase extends TestCase
 
         self::assertSame([1, 2], $this->ids($repository->select()->where(['id' => 1])->orWhere(['firstName' => 'Jane'])->fetchAll()));
         self::assertSame([1], $this->ids(
+            $repository->select()->where(['firstName' => 'John'])->orWhere(['firstName' => 'Jane'])->where(['id' => 1])->fetchAll(),
+        ));
+        self::assertSame([1], $this->ids(
             $repository->select()->where(['isActive' => true])->where(static function (WhereBuilder $where): void {
                 $where->where(['firstName' => 'John'])->orWhere(['firstName' => 'Jane']);
             })->fetchAll(),

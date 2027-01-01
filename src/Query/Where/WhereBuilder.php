@@ -52,9 +52,27 @@ class WhereBuilder
         return $copy;
     }
 
-    /** @param Where $params */
+    /**
+     * Adds a condition that applies to everything added before it, including orWhere() groups.
+     *
+     * @param Where $params
+     */
     public function where(array|callable $params): self
     {
+        if ($params === []) {
+            return $this;
+        }
+
+        // AND binds tighter than OR: without the parentheses the new condition would restrict
+        // only the first OR branch.
+        if ($this->orWhere !== []) {
+            $group = new WhereBuilder($this->select);
+            $group->where = $this->where;
+            $group->orWhere = $this->orWhere;
+            $this->where = [$group];
+            $this->orWhere = [];
+        }
+
         if (is_callable($params)) {
             /** @phpstan-var WhereBuilderCallable $params */
             $builder = new WhereBuilder($this->select);
@@ -62,10 +80,6 @@ class WhereBuilder
             // so closures that do not return anything work too.
             $params($builder);
             $this->where[] = $builder;
-            return $this;
-        }
-
-        if (count($params) === 0) {
             return $this;
         }
 
@@ -113,7 +127,10 @@ class WhereBuilder
     /** @param Where $params */
     public function orWhere(array|callable $params): self
     {
-        $this->orWhere[] = new WhereBuilder($this->select)->where($params);
+        $builder = new WhereBuilder($this->select)->where($params);
+        if (!$builder->isEmpty()) {
+            $this->orWhere[] = $builder;
+        }
 
         return $this;
     }
@@ -126,10 +143,7 @@ class WhereBuilder
         }
 
         foreach ($this->orWhere as $builder) {
-            $part = $builder->build();
-            if ($part !== '') {
-                $parts[] = $part;
-            }
+            $parts[] = $builder->build();
         }
 
         return implode(' OR ', $parts);
@@ -142,6 +156,11 @@ class WhereBuilder
         $this->collectParamsValues($this->where, $values);
         $this->collectParamsValues($this->orWhere, $values);
         return $values;
+    }
+
+    private function isEmpty(): bool
+    {
+        return $this->where === [] && $this->orWhere === [];
     }
 
     /** @param list<WhereParams|WhereBuilder> $where */
