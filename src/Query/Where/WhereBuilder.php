@@ -79,7 +79,9 @@ class WhereBuilder
             // The callable configures the builder in place; its return value is irrelevant,
             // so closures that do not return anything work too.
             $params($builder);
-            $this->where[] = $builder;
+            if (!$builder->isEmpty()) {
+                $this->where[] = $builder;
+            }
             return $this;
         }
 
