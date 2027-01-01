@@ -383,6 +383,19 @@ $user = $queryProvider->select(User::class)
     ->fetchOne();
 ```
 
+Conditions apply from left to right: `where()` restricts everything before it, `orWhere()` adds an alternative to everything before it.
+
+```php
+// (type = 'admin' OR type = 'user') AND is_active = 1
+$users = $queryProvider->select(User::class)
+    ->where(['type' => UserTypeEnum::Admin])
+    ->orWhere(['type' => UserTypeEnum::User])
+    ->where(['isActive' => true])
+    ->fetchAll();
+```
+
+An `orWhere()` after a condition that must always hold, such as a tenant or owner check, also returns rows that do not meet it. Add that condition last, or put the alternatives in a nested condition.
+
 You can also use `where` method with nested conditions by passing function. The function receives a `WhereBuilder` to configure in place.
 
 ```php

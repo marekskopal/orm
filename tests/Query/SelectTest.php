@@ -214,9 +214,10 @@ final class SelectTest extends TestCase
         self::assertSame(self::BaseSql . ' WHERE `u`.`id`=? OR `u`.`first_name`=?', $select->getSql());
         self::assertSame([1, 'John'], $select->getWhereBuilder()->getParams());
         self::assertSame(
-            self::BaseSql . ' WHERE `u`.`id`=? AND `u`.`last_name`=? OR `u`.`first_name`=?',
+            self::BaseSql . ' WHERE (`u`.`id`=? OR `u`.`first_name`=?) AND `u`.`last_name`=?',
             $clone->getSql(),
         );
+        self::assertSame([1, 'John', 'Doe'], $clone->getWhereBuilder()->getParams());
     }
 
     public function testCloneRebindsNestedConditionsToTheClone(): void

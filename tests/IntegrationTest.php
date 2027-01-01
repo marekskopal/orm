@@ -198,6 +198,14 @@ final class IntegrationTest extends TestCase
         $usersByOr = $repository->select()->where(['id' => 1])->orWhere(['firstName' => 'Jane'])->fetchAll();
         self::assertCount(2, $usersByOr);
 
+        $usersByOrAndWhere = $repository->select()
+            ->where(['firstName' => 'John'])
+            ->orWhere(['firstName' => 'Jane'])
+            ->where(['id' => 1])
+            ->fetchAll();
+        self::assertCount(1, $usersByOrAndWhere);
+        self::assertSame(1, $usersByOrAndWhere[0]->id);
+
         $usersByNested = $repository->select()->where(['is_active' => true])->where(static function (WhereBuilder $where): void {
             $where->where(['firstName' => 'John'])->orWhere(['firstName' => 'Jane']);
         })->fetchAll();

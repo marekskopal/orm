@@ -202,6 +202,76 @@ final class WhereBuilderTest extends TestCase
         );
     }
 
+    public function testWhereAfterOrWhereAppliesToAllConditions(): void
+    {
+        $this->whereBuilder->where(['id' => 1])->orWhere(['first_name' => 'John'])->where(['last_name' => 'Doe']);
+
+        self::assertSame('(`u`.`id`=? OR `u`.`first_name`=?) AND `u`.`last_name`=?', $this->whereBuilder->build());
+        self::assertSame([1, 'John', 'Doe'], $this->whereBuilder->getParams());
+    }
+
+    public function testWhereAfterOnlyOrWhere(): void
+    {
+        $this->whereBuilder->orWhere(['id' => 1])->orWhere(['id' => 2])->where(['last_name' => 'Doe']);
+
+        self::assertSame('(`u`.`id`=? OR `u`.`id`=?) AND `u`.`last_name`=?', $this->whereBuilder->build());
+        self::assertSame([1, 2, 'Doe'], $this->whereBuilder->getParams());
+    }
+
+    public function testRepeatedWhereAndOrWhereApplyLeftToRight(): void
+    {
+        $this->whereBuilder
+            ->where(['id' => 1])
+            ->orWhere(['id' => 2])
+            ->where(['last_name' => 'Doe'])
+            ->where(['first_name' => 'John'])
+            ->orWhere(['id' => 3])
+            ->where(['id', 'IN', [4, 5]]);
+
+        self::assertSame(
+            '((`u`.`id`=? OR `u`.`id`=?) AND `u`.`last_name`=? AND `u`.`first_name`=? OR `u`.`id`=?) AND `u`.`id` IN (?,?)',
+            $this->whereBuilder->build(),
+        );
+        self::assertSame([1, 2, 'Doe', 'John', 3, 4, 5], $this->whereBuilder->getParams());
+    }
+
+    public function testWhereAfterOrWhereInNestedCondition(): void
+    {
+        $this->whereBuilder
+            ->where(['id' => 1])
+            ->where(static function (WhereBuilder $where): void {
+                $where->where(['id' => 2])->orWhere(['id' => 3])->where(['last_name' => 'Doe']);
+            });
+
+        self::assertSame('`u`.`id`=? AND ((`u`.`id`=? OR `u`.`id`=?) AND `u`.`last_name`=?)', $this->whereBuilder->build());
+        self::assertSame([1, 2, 3, 'Doe'], $this->whereBuilder->getParams());
+    }
+
+    public function testNestedWhereAfterOrWhere(): void
+    {
+        $this->whereBuilder
+            ->where(['id' => 1])
+            ->orWhere(['id' => 2])
+            ->where(static fn(WhereBuilder $where): WhereBuilder => $where->where(['id' => 3])->orWhere(['id' => 4]));
+
+        self::assertSame('(`u`.`id`=? OR `u`.`id`=?) AND (`u`.`id`=? OR `u`.`id`=?)', $this->whereBuilder->build());
+        self::assertSame([1, 2, 3, 4], $this->whereBuilder->getParams());
+    }
+
+    public function testEmptyWhereAfterOrWhereChangesNothing(): void
+    {
+        $this->whereBuilder->where(['id' => 1])->orWhere(['id' => 2])->where([])->orWhere(['id' => 3]);
+
+        self::assertSame('`u`.`id`=? OR `u`.`id`=? OR `u`.`id`=?', $this->whereBuilder->build());
+    }
+
+    public function testWhereAfterEmptyOrWhere(): void
+    {
+        $this->whereBuilder->orWhere([])->where(['id' => 1]);
+
+        self::assertSame('`u`.`id`=?', $this->whereBuilder->build());
+    }
+
     public function testBuildSub(): void
     {
         // id=1 AND ((first_name='John' AND last_name='Doe') OR (first_name='Jane' AND last_name='Doe'))
