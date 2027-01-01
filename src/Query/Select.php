@@ -129,6 +129,10 @@ class Select extends AbstractQuery
     /** @return Select<T> */
     public function limit(?int $limit): self
     {
+        if ($limit !== null && $limit < 0) {
+            throw new \InvalidArgumentException('The limit cannot be negative.');
+        }
+
         $this->limit = $limit;
         return $this;
     }
@@ -136,6 +140,10 @@ class Select extends AbstractQuery
     /** @return Select<T> */
     public function offset(?int $offset): self
     {
+        if ($offset !== null && $offset < 0) {
+            throw new \InvalidArgumentException('The offset cannot be negative.');
+        }
+
         $this->offset = $offset;
         return $this;
     }

@@ -155,6 +155,28 @@ final class SelectTest extends TestCase
         );
     }
 
+    public function testZeroAndNullLimitAndOffset(): void
+    {
+        self::assertSame(self::BaseSql . ' LIMIT 0 OFFSET 0', $this->select->limit(0)->offset(0)->getSql());
+        self::assertSame(self::BaseSql, $this->select->limit(null)->offset(null)->getSql());
+    }
+
+    public function testNegativeLimitThrowsException(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The limit cannot be negative.');
+
+        $this->select->limit(-1);
+    }
+
+    public function testNegativeOffsetThrowsException(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The offset cannot be negative.');
+
+        $this->select->offset(-1);
+    }
+
     public function testParseColumnJoin(): void
     {
         $select = $this->select;
