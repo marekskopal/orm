@@ -37,7 +37,7 @@ class SchemaBuilder
         $schema = $this->build();
 
         $directory = dirname($path);
-        if (!is_dir($directory) && !mkdir($directory, 0777, true) && !is_dir($directory)) {
+        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
             throw new \RuntimeException(sprintf('Cannot create directory "%s".', $directory));
         }
 
@@ -45,6 +45,9 @@ class SchemaBuilder
         if (file_put_contents($temporaryPath, new SchemaDumper()->dump($schema)) === false) {
             throw new \RuntimeException(sprintf('Cannot write schema file "%s".', $temporaryPath));
         }
+
+        // The file is executed when it is loaded, so only its owner may write it, whatever the umask.
+        chmod($temporaryPath, (int) fileperms($temporaryPath) & 0644);
 
         if (!rename($temporaryPath, $path)) {
             @unlink($temporaryPath);

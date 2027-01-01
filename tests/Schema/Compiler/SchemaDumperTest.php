@@ -55,6 +55,7 @@ use MarekSkopal\ORM\Utils\NameUtils;
 use MarekSkopal\ORM\Utils\QuoteUtils;
 use MarekSkopal\ORM\Utils\ValidationUtils;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -152,6 +153,24 @@ final class SchemaDumperTest extends TestCase
 
         // The temporary file was renamed into place, not left behind.
         self::assertSame([], glob($this->directory . '/nested/*.tmp'));
+    }
+
+    #[TestWith([0, 0755, 0644])]
+    #[TestWith([0077, 0700, 0600])]
+    public function testOnlyTheOwnerCanWriteTheDumpedSchema(int $umask, int $directoryMode, int $fileMode): void
+    {
+        $path = $this->directory . '/nested/schema.php';
+
+        $previousUmask = umask($umask);
+
+        try {
+            $this->builder()->dump($path);
+        } finally {
+            umask($previousUmask);
+        }
+
+        self::assertSame($directoryMode, (int) fileperms(dirname($path)) & 0777);
+        self::assertSame($fileMode, (int) fileperms($path) & 0777);
     }
 
     public function testDumpedHydratorAndExtractorBehaveLikeCompiledOnes(): void
