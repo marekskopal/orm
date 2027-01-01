@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2027-01-01
+
+This release makes queries stricter about input that may come from a request. Some of the changes are breaking. One of them changes query results without an exception: **before you upgrade, check every place where `where()` follows `orWhere()`.**
+
+```php
+$select->where(['status' => 'closed'])->orWhere(['status' => 'active'])->where(['tenantId' => 2]);
+
+// 2.0: status = 'closed' AND tenant_id = 2 OR status = 'active'
+// 2.1: (status = 'closed' OR status = 'active') AND tenant_id = 2
+```
+
+To keep the 2.0 result, move that `where()` before the `orWhere()`.
+
+### Security
+- `where()` and `orWhere()` called any PHP callable, so an array such as `['Class', 'method']` or a string such as `'Class::method'` taken from a request ran that method. Only closures and invokable objects are called now ([#50](https://github.com/marekskopal/orm/pull/50)).
+- A database host, name or charset containing `;` could add parameters to the DSN and redirect the connection; on PostgreSQL whitespace did the same. Such values now throw `InvalidArgumentException` ([#51](https://github.com/marekskopal/orm/pull/51)).
+- The database username and password no longer appear in `var_dump()`, `print_r()` and stack traces of the database classes ([#51](https://github.com/marekskopal/orm/pull/51)).
+- `SchemaBuilder::dump()` creates its directory with at most `0755` and the schema file with at most `0644`, whatever the umask ([#49](https://github.com/marekskopal/orm/pull/49)).
+
+### Changed
+- **Breaking:** `where()` after `orWhere()` applies to all previous conditions, not only to those before the first `orWhere()` ([#45](https://github.com/marekskopal/orm/pull/45)).
+- **Breaking:** Column names that are not mapped on the entity throw `InvalidArgumentException` in `where()`, `orWhere()`, `orderBy()`, `columns()` and `groupBy()`. Use `new RawExpression('legacy_code')` for a column that exists only in the database ([#44](https://github.com/marekskopal/orm/pull/44)).
+- **Breaking:** Nested conditions must be closures or invokable objects. Replace `[$this, 'method']` with `$this->method(...)` ([#50](https://github.com/marekskopal/orm/pull/50)).
+- **Breaking:** `Update::values()` throws `InvalidArgumentException` for the primary key and for columns that are not mapped or not updatable ([#47](https://github.com/marekskopal/orm/pull/47)).
+- **Breaking:** Database objects cannot be serialized, and the host, name and charset cannot carry extra DSN parameters ([#51](https://github.com/marekskopal/orm/pull/51)).
+- `Select::limit()` and `Select::offset()` throw `InvalidArgumentException` for negative values. On SQLite, `limit(-1)` returned all rows ([#48](https://github.com/marekskopal/orm/pull/48)).
+
+### Fixed
+- A nested condition that adds nothing rendered `()` and the query failed with a syntax error. It is now left out, as `where([])` already was, so a query with no other condition returns all rows ([#46](https://github.com/marekskopal/orm/pull/46)).
+- README no longer says that column names from user input are safe: they cannot inject SQL, but the application must decide which columns a user may query ([#43](https://github.com/marekskopal/orm/pull/43)).
+- The subquery example in README selected the wrong column ([#44](https://github.com/marekskopal/orm/pull/44)).
+
 ## [2.0.5] - 2026-12-31
 
 This release fixes two ways in which untrusted input could change a query's conditions. Upgrade if you pass request data to `where()`, `findOne()` or `findAll()` without checking that it is not an array.
@@ -227,6 +259,7 @@ Initial release.
 - Extension mapper support for custom property mapping.
 - MySQL and SQLite database drivers.
 
+[2.1.0]: https://github.com/marekskopal/orm/compare/v2.0.5...v2.1.0
 [2.0.5]: https://github.com/marekskopal/orm/compare/v2.0.4...v2.0.5
 [2.0.4]: https://github.com/marekskopal/orm/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/marekskopal/orm/compare/v2.0.2...v2.0.3
