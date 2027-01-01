@@ -44,6 +44,8 @@ final class WhereBuilderTest extends TestCase
 
     private WhereBuilder $whereBuilder;
 
+    private static int $calls = 0;
+
     protected function setUp(): void
     {
         $database = $this::createStub(DatabaseInterface::class);
@@ -679,6 +681,51 @@ final class WhereBuilderTest extends TestCase
             'lower(`u`.`email`)=?',
             $whereBuilder->build(),
         );
+    }
+
+    public function testWhereAcceptsInvokableObject(): void
+    {
+        $nested = new class {
+            public function __invoke(WhereBuilder $where): void
+            {
+                $where->where(['id' => 1])->orWhere(['id' => 2]);
+            }
+        };
+
+        $this->whereBuilder->where($nested);
+
+        self::assertSame('(`u`.`id`=? OR `u`.`id`=?)', $this->whereBuilder->build());
+    }
+
+    public function testWhereAcceptsFirstClassCallable(): void
+    {
+        $this->whereBuilder->where(self::addCondition(...));
+
+        self::assertSame('(`u`.`id`=?)', $this->whereBuilder->build());
+    }
+
+    /** @param array{class-string, string}|callable-string $params */
+    #[TestWith([[self::class, 'addCondition']])]
+    #[TestWith([self::class . '::addCondition'])]
+    public function testWhereDoesNotCallArraysAndStrings(array|string $params): void
+    {
+        self::$calls = 0;
+
+        foreach (['where', 'orWhere'] as $method) {
+            try {
+                // @phpstan-ignore-next-line argument.type
+                $this->whereBuilder->{$method}($params);
+                self::fail('The callable was accepted');
+            } catch (InvalidArgumentException) {
+                self::assertSame(0, self::$calls);
+            }
+        }
+    }
+
+    public static function addCondition(WhereBuilder $where): void
+    {
+        self::$calls++;
+        $where->where(['id' => 1]);
     }
 
     public function testBuildInvalidColumnThrowsException(): void

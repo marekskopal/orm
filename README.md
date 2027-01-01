@@ -396,7 +396,7 @@ $users = $queryProvider->select(User::class)
 
 An `orWhere()` after a condition that must always hold, such as a tenant or owner check, also returns rows that do not meet it. Add that condition last, or put the alternatives in a nested condition.
 
-You can also use `where` method with nested conditions by passing function. The function receives a `WhereBuilder` to configure in place.
+You can also use `where` method with nested conditions by passing function. The function receives a `WhereBuilder` to configure in place. It must be a closure or an invokable object; pass a method as `$this->method(...)`, not as `[$this, 'method']`.
 
 ```php
 use MarekSkopal\ORM\Query\Where\WhereBuilder;
