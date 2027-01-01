@@ -626,7 +626,22 @@ Clearing the map also drops the work scheduled on the unit of work, including wo
 
 ## Security considerations
 
-All **values** in queries are bound through prepared-statement placeholders. Column names are restricted to `[A-Za-z0-9_]+` and quoted, and where-condition operators are validated against an allowlist (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`), so user input can safely be passed as values, column names, or operators — invalid input throws `InvalidArgumentException` instead of reaching the database.
+All **values** in queries are bound through prepared-statement placeholders. Column names are restricted to `[A-Za-z0-9_]+` and quoted, and where-condition operators are validated against an allowlist (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`), so none of them can inject SQL — invalid input throws `InvalidArgumentException` instead of reaching the database.
+
+### Column names and conditions from user input
+
+The checks above prevent SQL injection, but they do not decide which columns a user may query. A user who can choose the column in `where()` or `orderBy()` can also choose `passwordHash`, or `author.passwordHash` through a relation, and work out its value from which rows match or how they are sorted. Map user input to the columns you allow:
+
+```php
+$sortable = ['name' => 'lastName', 'created' => 'createdAt'];
+$column = $sortable[$sort] ?? throw new InvalidArgumentException('Invalid sort column.');
+
+$users = $userRepository->select()
+    ->orderBy($column)
+    ->fetchAll();
+```
+
+For the same reason, never pass a whole condition array from a request to `where()`, `findOne()` or `findAll()`. Build the conditions in your code and take only the values from the user.
 
 ### Raw SQL expressions
 
