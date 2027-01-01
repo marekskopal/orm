@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace MarekSkopal\ORM\Tests\Database;
 
+use InvalidArgumentException;
+use MarekSkopal\ORM\Database\AbstractDatabase;
 use MarekSkopal\ORM\Database\MySqlDatabase;
 use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
 #[CoversClass(MySqlDatabase::class)]
+#[UsesClass(AbstractDatabase::class)]
 final class MySqlDatabaseTest extends TestCase
 {
     public function testGetDsnContainsCharset(): void
@@ -44,6 +49,24 @@ final class MySqlDatabaseTest extends TestCase
 
         self::assertFalse($options[PDO::ATTR_EMULATE_PREPARES]);
         self::assertSame(PDO::ERRMODE_EXCEPTION, $options[PDO::ATTR_ERRMODE]);
+    }
+
+    #[TestWith(['localhost;port=1', 'orm', 'utf8mb4'])]
+    #[TestWith(['localhost', 'orm;host=example.com', 'utf8mb4'])]
+    #[TestWith(['localhost', "orm\0", 'utf8mb4'])]
+    #[TestWith(['localhost', 'orm', 'utf8mb4;host=example.com'])]
+    public function testDsnParametersCannotBeInjected(string $host, string $database, string $charset): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new MySqlDatabase($host, 'user', 'password', $database, $charset);
+    }
+
+    public function testConstructorAcceptsCommonNames(): void
+    {
+        $database = new MySqlDatabase('db-1.example.com', 'user', 'password', 'my orm_test-1');
+
+        self::assertSame('mysql:host=db-1.example.com;port=3306;dbname=my orm_test-1;charset=utf8mb4', $this->invokeGetDsn($database));
     }
 
     public function testGetIdentifierQuoteChar(): void

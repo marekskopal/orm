@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace MarekSkopal\ORM\Tests\Database;
 
+use InvalidArgumentException;
+use MarekSkopal\ORM\Database\AbstractDatabase;
 use MarekSkopal\ORM\Database\PostgresDatabase;
 use MarekSkopal\ORM\Utils\QuoteUtils;
 use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
 #[CoversClass(PostgresDatabase::class)]
+#[UsesClass(AbstractDatabase::class)]
 #[UsesClass(QuoteUtils::class)]
 final class PostgresDatabaseTest extends TestCase
 {
@@ -37,6 +41,29 @@ final class PostgresDatabaseTest extends TestCase
 
         self::assertFalse($options[PDO::ATTR_EMULATE_PREPARES]);
         self::assertSame(PDO::ERRMODE_EXCEPTION, $options[PDO::ATTR_ERRMODE]);
+    }
+
+    #[TestWith(['localhost;port=1', 'orm'])]
+    #[TestWith(['localhost', 'orm;host=example.com'])]
+    #[TestWith(['localhost', 'orm host=example.com'])]
+    #[TestWith(['localhost', "orm\thost=example.com"])]
+    #[TestWith(['localhost', "orm'"])]
+    #[TestWith(['localhost', 'orm\\'])]
+    public function testDsnParametersCannotBeInjected(string $host, string $database): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new PostgresDatabase($host, 'user', 'password', $database);
+    }
+
+    public function testConstructorAcceptsSocketDirectory(): void
+    {
+        $database = new PostgresDatabase('/var/run/postgresql', 'user', 'password', 'orm_test-1');
+
+        self::assertSame(
+            'pgsql:host=/var/run/postgresql;port=5432;dbname=orm_test-1',
+            new ReflectionClass(PostgresDatabase::class)->getMethod('getDsn')->invoke($database),
+        );
     }
 
     public function testGetIdentifierQuoteChar(): void
