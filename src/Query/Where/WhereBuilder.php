@@ -61,7 +61,9 @@ class WhereBuilder
             // The callable configures the builder in place; its return value is irrelevant,
             // so closures that do not return anything work too.
             $params($builder);
-            $this->where[] = $builder;
+            if (!$builder->isEmpty()) {
+                $this->where[] = $builder;
+            }
             return $this;
         }
 
@@ -113,7 +115,10 @@ class WhereBuilder
     /** @param Where $params */
     public function orWhere(array|callable $params): self
     {
-        $this->orWhere[] = new WhereBuilder($this->select)->where($params);
+        $builder = new WhereBuilder($this->select)->where($params);
+        if (!$builder->isEmpty()) {
+            $this->orWhere[] = $builder;
+        }
 
         return $this;
     }
@@ -126,10 +131,7 @@ class WhereBuilder
         }
 
         foreach ($this->orWhere as $builder) {
-            $part = $builder->build();
-            if ($part !== '') {
-                $parts[] = $part;
-            }
+            $parts[] = $builder->build();
         }
 
         return implode(' OR ', $parts);
@@ -142,6 +144,11 @@ class WhereBuilder
         $this->collectParamsValues($this->where, $values);
         $this->collectParamsValues($this->orWhere, $values);
         return $values;
+    }
+
+    private function isEmpty(): bool
+    {
+        return $this->where === [] && $this->orWhere === [];
     }
 
     /** @param list<WhereParams|WhereBuilder> $where */
