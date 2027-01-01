@@ -418,7 +418,7 @@ You can pass another instance of `Select` object to where method to create subqu
 
 ```php
 $subquery = $queryProvider->select(Address::class)
-    ->columns(['user_id'])
+    ->columns(['id'])
     ->where(['city' => 'Brno']);
     
 $user = $queryProvider->select(User::class)
@@ -640,6 +640,8 @@ $count = $queryProvider->select(User::class)
     ->groupBy(['type'])
     ->fetchAssocAll();
 ```
+
+Column names that are not mapped on the entity throw `InvalidArgumentException`. To use a column that exists only in the database, wrap it as well: `->where([new RawExpression('legacy_code'), '=', $code])`.
 
 Never build a `RawExpression` from user input — it bypasses all escaping and validation.
 

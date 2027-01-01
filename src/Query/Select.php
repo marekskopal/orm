@@ -358,11 +358,17 @@ class Select extends AbstractQuery
                 );
             }
 
-            // A name that is neither a property nor a mapped column is passed through verbatim,
-            // so columns that exist only in the database remain addressable.
-            $columnSchema = $this->resolveColumnSchema($this->schema, $column);
+            $columnSchema = $this->resolveColumnSchema($this->schema, $column)
+                ?? throw new \InvalidArgumentException(
+                    sprintf(
+                        'Column "%s" not found on entity "%s". Use %s for columns that are not mapped.',
+                        $column,
+                        $this->schema->entityClass,
+                        RawExpression::class,
+                    ),
+                );
 
-            return $this->escape($this->schema->tableAlias) . '.' . $this->escape($columnSchema->columnName ?? $column);
+            return $this->escape($this->schema->tableAlias) . '.' . $this->escape($columnSchema->columnName);
         }
 
         $entitySchema = $this->schema;

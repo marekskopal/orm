@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarekSkopal\ORM\Tests\Query;
 
+use Closure;
 use InvalidArgumentException;
 use MarekSkopal\ORM\Database\DatabaseInterface;
 use MarekSkopal\ORM\Query\Enum\DirectionEnum;
@@ -27,6 +28,7 @@ use MarekSkopal\ORM\Utils\NameUtils;
 use MarekSkopal\ORM\Utils\QuoteUtils;
 use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -370,7 +372,6 @@ final class SelectTest extends TestCase
     #[TestWith(['first_name', '`u`.`first_name`'])]
     #[TestWith(['address', '`u`.`address_id`'])]
     #[TestWith(['address_id', '`u`.`address_id`'])]
-    #[TestWith(['unmapped_column', '`u`.`unmapped_column`'])]
     #[TestWith(['address.country', '`a`.`country_id`'])]
     #[TestWith(['address.country_id', '`a`.`country_id`'])]
     #[TestWith(['address_id.city', '`a`.`city`'])]
@@ -391,6 +392,47 @@ final class SelectTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $select->parseColumn($column);
+    }
+
+    /** @param Closure(Select<UserWithAddressFixture>): mixed $query */
+    #[DataProvider('unmappedColumnProvider')]
+    public function testUnmappedColumnThrowsException(Closure $query): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'Column "unmapped_column" not found on entity "' . UserWithAddressFixture::class . '". Use ' . RawExpression::class,
+        );
+
+        $query($this->select);
+    }
+
+    /** @return iterable<string, array{Closure(Select<UserWithAddressFixture>): mixed}> */
+    public static function unmappedColumnProvider(): iterable
+    {
+        yield 'where pair' => [static fn(Select $select): string => $select->where(['unmapped_column' => 1])->getSql()];
+        yield 'where triple' => [static fn(Select $select): string => $select->where(['unmapped_column', 'LIKE', 'a%'])->getSql()];
+        yield 'orWhere' => [static fn(Select $select): string => $select->orWhere(['unmapped_column' => 1])->getSql()];
+        yield 'nested where' => [
+            static fn(Select $select): string => $select->where(
+                static fn(WhereBuilder $builder): WhereBuilder => $builder->where(['unmapped_column' => 1]),
+            )->getSql(),
+        ];
+
+        yield 'orderBy' => [static fn(Select $select): Select => $select->orderBy('unmapped_column')];
+        yield 'columns' => [static fn(Select $select): Select => $select->columns(['unmapped_column'])];
+        yield 'groupBy' => [static fn(Select $select): Select => $select->groupBy(['unmapped_column'])];
+    }
+
+    public function testUnmappedColumnAsRawExpression(): void
+    {
+        $column = new RawExpression('unmapped_column');
+
+        $this->select->columns([$column])->where([$column, '=', 1])->groupBy([$column])->orderBy($column);
+
+        self::assertSame(
+            'SELECT unmapped_column FROM `users` `u` WHERE unmapped_column=? GROUP BY unmapped_column ORDER BY unmapped_column ASC',
+            $this->select->getSql(),
+        );
     }
 
     public function testParseColumnRawExpression(): void
