@@ -25,6 +25,7 @@ use MarekSkopal\ORM\Utils\NameUtils;
 use MarekSkopal\ORM\Utils\QuoteUtils;
 use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
@@ -108,6 +109,27 @@ final class UpdateTest extends TestCase
         $update->entity(UserFixture::create())->values(['email' => 'a@example.com']);
 
         self::assertSame('UPDATE `users` SET `email`=? WHERE `id`=?', $update->getSql());
+    }
+
+    #[TestWith(['id'])]
+    #[TestWith(['unmapped_column'])]
+    #[TestWith(['firstName'])]
+    public function testValuesRejectColumnsThatAreNotUpdatable(string $column): void
+    {
+        $database = $this->createMock(DatabaseInterface::class);
+        $database->expects($this->never())->method('execute');
+        $entitySchema = EntitySchemaFixture::create();
+
+        $update = new Update(
+            $database,
+            UserFixture::class,
+            $entitySchema,
+            new SchemaProvider(new Schema([UserFixture::class => $entitySchema])),
+        );
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Column "' . $column . '" of entity "' . UserFixture::class . '" is not updatable.');
+        $update->entity(UserFixture::create())->values(['email' => 'a@example.com', $column => 1])->execute();
     }
 
     public function testEmptyValuesExecuteNothing(): void

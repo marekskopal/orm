@@ -532,7 +532,7 @@ $queryProvider->update(User::class)
     ->execute();
 ```
 
-The builder writes every updatable column. Pass `values(['email' => 'jane@example.com'])` to write only the given columns.
+The builder writes every updatable column. Pass `values(['email' => 'jane@example.com'])` to write only the given columns. The keys are database column names; the primary key and columns that are not mapped throw `InvalidArgumentException`.
 
 ### Delete
 

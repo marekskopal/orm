@@ -48,6 +48,12 @@ class Update extends AbstractQuery
      */
     public function values(array $values): self
     {
+        foreach (array_keys(array_diff_key($values, $this->getUpdatableColumnNames())) as $columnName) {
+            throw new \InvalidArgumentException(
+                sprintf('Column "%s" of entity "%s" is not updatable.', $columnName, $this->entityClass),
+            );
+        }
+
         $this->values = $values;
 
         return $this;
