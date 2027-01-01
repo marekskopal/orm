@@ -73,7 +73,13 @@ class WhereBuilder
             $this->orWhere = [];
         }
 
-        if (is_callable($params)) {
+        // Only objects are called. A string or an array such as ['Class', 'method'] may come from a
+        // request, and calling it would run code the application never passed.
+        if (!is_array($params)) {
+            if (is_string($params)) {
+                throw new \InvalidArgumentException('A nested condition must be a closure or an invokable object.');
+            }
+
             /** @phpstan-var WhereBuilderCallable $params */
             $builder = new WhereBuilder($this->select);
             // The callable configures the builder in place; its return value is irrelevant,
@@ -115,11 +121,13 @@ class WhereBuilder
                 continue;
             }
 
-            /**
-             * @phpstan-var string $column
-             * @phpstan-var WhereValues $param
-             * @phpstan-ignore-next-line varTag.nativeType
-             */
+            if (!is_string($column)) {
+                throw new \InvalidArgumentException(
+                    'A condition must be a [column, operator, value] array or have a column name as its key.'
+                    . ' Pass a method as a nested condition with $object->method(...).',
+                );
+            }
+
             $this->where[] = [$column, '=', $param];
         }
 
